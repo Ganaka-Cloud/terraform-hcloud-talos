@@ -46,6 +46,8 @@ locals {
       name        = "${local.cluster_prefix}worker-${i}"
       server_type = local.worker_nodes_by_id[i].type
       location    = local.worker_nodes_by_id[i].location
+      # null for the default worker placement group.
+      placement_group = local.worker_nodes_by_id[i].placement_group
       image_id = (
         substr(local.worker_nodes_by_id[i].type, 0, 3) == "cax" ?
         local.arm_image_id :
@@ -141,7 +143,7 @@ resource "hcloud_server" "workers" {
   server_type        = each.value.server_type
   user_data          = data.talos_machine_configuration.worker[each.value.name].machine_configuration
   ssh_keys           = [hcloud_ssh_key.this.id]
-  placement_group_id = hcloud_placement_group.worker.id
+  placement_group_id = each.value.placement_group == null ? hcloud_placement_group.worker.id : hcloud_placement_group.worker_extra[each.value.placement_group].id
 
   labels = merge({
     "cluster"     = var.cluster_name,

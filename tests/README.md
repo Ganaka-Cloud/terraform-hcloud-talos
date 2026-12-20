@@ -71,3 +71,19 @@ To run one Terraform test file:
 ./tests/run.sh -filter=configuration.tftest.hcl
 ./tests/run.sh -filter=versions.tftest.hcl
 ```
+
+## Worker placement groups
+
+Run from the repository root:
+
+```sh
+./tests/placement_groups.sh
+LOCK_FILE=/path/to/.terraform.lock.hcl ./tests/placement_groups.sh
+```
+
+The runner copies the whole module and applies it with every provider mocked,
+then checks which spread group each worker server joins, and that a plan refuses
+more than 10 workers in one group. No token, cloud resources or cluster access is
+required. `location.tf` is replaced by `placement_groups/location.tf.tmpl`,
+because mock providers can't fill the nested list `hcloud_locations` returns.
+`LOCK_FILE`, when set, pins the providers to that lock file's versions and hashes.

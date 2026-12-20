@@ -456,10 +456,11 @@ variable "control_plane_allow_schedule" {
 
 variable "worker_nodes" {
   type = list(object({
-    id       = number
-    type     = string
-    location = optional(string)
-    labels   = optional(map(string), {})
+    id              = number
+    type            = string
+    location        = optional(string)
+    placement_group = optional(string)
+    labels          = optional(map(string), {})
     taints = optional(list(object({
       key    = string
       value  = string
@@ -475,10 +476,12 @@ variable "worker_nodes" {
     - id: Stable node id starting at 1 (used for naming and IP allocation).
     - type: Server type (cpx11, cpx12, cpx21, cpx22, cpx31, cpx32, cpx41, cpx42, cpx51, cpx52, cpx62, cax11, cax21, cax31, cax41, ccx13, ccx23, ccx33, ccx43, ccx53, ccx63, cx22, cx23, cx32, cx33, cx42, cx43, cx52, cx53)
     - location: Optional physical location for the node and its primary IPs. Omitted or null uses the global location_name. Must use the same Hetzner network zone.
+    - placement_group: Optional key of the spread placement group for the node. Omitted or null uses the default worker group, named "<cluster>-worker". Each other key gets its own group, named "<cluster>-worker-<key>". Hetzner allows 10 servers in a spread group, so more than 10 workers need more than one key. Keys are lowercase letters, digits and hyphens.
     - labels: Map of Kubernetes labels to apply to this node (default: {})
     - taints: List of Kubernetes taints to apply to this node (default: [])
 
     Changing an existing node's physical location replaces its VM and primary IPs; this is not a rolling migration.
+    Changing an existing node's placement_group moves the server between groups, which the hcloud provider only does for a server that is powered off.
     
     Example:
     worker_nodes = [
@@ -537,6 +540,21 @@ variable "worker_nodes" {
   validation {
     condition     = length(var.worker_nodes) <= 99
     error_message = "Total number of worker nodes must be less than 100."
+  }
+  validation {
+    condition = alltrue([
+      for node in var.worker_nodes :
+      node.placement_group == null || can(regex("^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$", node.placement_group))
+    ])
+    error_message = "worker_nodes placement_group must be 1-32 lowercase letters, digits or hyphens, starting and ending with a letter or digit."
+  }
+  validation {
+    condition = alltrue([
+      for key, ids in {
+        for node in var.worker_nodes : coalesce(node.placement_group, "_default") => node.id...
+      } : length(ids) <= 10
+    ])
+    error_message = "A spread placement group holds at most 10 servers: give the workers more than one placement_group key, at most 10 workers per key (workers without a key count toward the default group)."
   }
 }
 

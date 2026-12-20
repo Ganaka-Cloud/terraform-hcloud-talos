@@ -1,0 +1,13 @@
+# Stands in for location.tf: Terraform's mock providers can't fill the nested
+# list that data.hcloud_locations returns.
+variable "location_name" {
+  type = string
+}
+
+locals {
+  allowed_locations = ["fsn1", "nbg1", "hel1"]
+}
+
+data "hcloud_location" "selected" {
+  name = var.location_name
+}
