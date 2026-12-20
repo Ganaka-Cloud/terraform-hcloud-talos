@@ -40,9 +40,14 @@ locals {
     }
   ]
 
+  # Workers are identified by id, not by position: ids may have gaps, and a
+  # worker's name, primary IPs and private IP all follow its id, so removing
+  # one worker never renames or readdresses another.
+  worker_ids = [for s in sort([for node in var.worker_nodes : format("%03d", node.id)]) : tonumber(s)]
+
   workers = [
-    for i in range(1, local.worker_count + 1) : {
-      index       = i - 1
+    for i in local.worker_ids : {
+      key         = tostring(i)
       name        = "${local.cluster_prefix}worker-${i}"
       server_type = local.worker_nodes_by_id[i].type
       location    = local.worker_nodes_by_id[i].location
@@ -58,10 +63,10 @@ locals {
         local.arm_iso_id :
         local.x86_iso_id
       )
-      ipv4_public        = can(local.worker_public_ipv4_list[i - 1]) ? local.worker_public_ipv4_list[i - 1] : null
-      ipv6_public        = var.enable_ipv6 ? local.worker_public_ipv6_list[i - 1] : null
-      ipv6_public_subnet = var.enable_ipv6 ? local.worker_public_ipv6_subnet_list[i - 1] : null
-      ipv4_private       = local.worker_private_ipv4_list[i - 1]
+      ipv4_public        = lookup(local.worker_public_ipv4, tostring(i), null)
+      ipv6_public        = var.enable_ipv6 ? local.worker_public_ipv6[tostring(i)] : null
+      ipv6_public_subnet = var.enable_ipv6 ? local.worker_public_ipv6_subnet[tostring(i)] : null
+      ipv4_private       = local.worker_private_ipv4[tostring(i)]
       labels             = local.worker_nodes_by_id[i].labels
       taints             = local.worker_nodes_by_id[i].taints
     }
@@ -157,9 +162,9 @@ resource "hcloud_server" "workers" {
 
   public_net {
     ipv4_enabled = !var.disable_public_ipv4
-    ipv4         = !var.disable_public_ipv4 ? hcloud_primary_ip.worker_ipv4[each.value.index].id : null
+    ipv4         = !var.disable_public_ipv4 ? hcloud_primary_ip.worker_ipv4[each.value.key].id : null
     ipv6_enabled = var.enable_ipv6
-    ipv6         = var.enable_ipv6 ? hcloud_primary_ip.worker_ipv6[each.value.index].id : null
+    ipv6         = var.enable_ipv6 ? hcloud_primary_ip.worker_ipv6[each.value.key].id : null
   }
 
   network {

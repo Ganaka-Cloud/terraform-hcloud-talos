@@ -723,7 +723,7 @@ module "talos" {
 > - Add custom labels to nodes
 > - Apply taints for workload isolation
 > - Control the number of nodes by adding/removing entries
-> - Keep stable node identity by setting `id` (1..N)
+> - Keep stable node identity by setting `id` (1..N for control planes; worker ids 1..99 may have gaps)
 
 You need to pipe the outputs of the module:
 

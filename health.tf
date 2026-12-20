@@ -5,7 +5,7 @@
 #  client_configuration = data.talos_client_configuration.this.client_configuration
 #  endpoints            = [local.bootstrap_endpoint]
 #  control_plane_nodes  = local.control_plane_private_ipv4_list
-#  worker_nodes         = local.worker_private_ipv4_list
+#  worker_nodes         = values(local.worker_private_ipv4)
 #}
 
 data "http" "talos_health" {

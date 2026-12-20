@@ -175,3 +175,110 @@ run "keys_must_be_lowercase_names" {
 
   expect_failures = [var.worker_nodes]
 }
+
+run "contiguous_ids_keep_the_addresses_of_1_to_n" {
+  command = apply
+
+  variables {
+    worker_nodes = [for i in range(1, 4) : { id = i, type = "cx33" }]
+  }
+
+  assert {
+    condition     = endswith(one(hcloud_server.workers["test-worker-1"].network).ip, ".201") && endswith(one(hcloud_server.workers["test-worker-3"].network).ip, ".203")
+    error_message = "Worker <id> keeps private IP .200 + id, as the id-th of 1..N had."
+  }
+
+  assert {
+    condition     = toset(keys(hcloud_primary_ip.worker_ipv4)) == toset(["1", "2", "3"]) && hcloud_primary_ip.worker_ipv4["2"].name == "test-worker-2-ipv4"
+    error_message = "Worker primary IPs are keyed by worker id and keep their names."
+  }
+}
+
+run "removing_a_middle_worker_leaves_the_others" {
+  command = apply
+
+  variables {
+    worker_nodes = [{ id = 1, type = "cx33" }, { id = 3, type = "cx33" }]
+  }
+
+  assert {
+    condition     = toset(keys(hcloud_server.workers)) == toset(["test-worker-1", "test-worker-3"])
+    error_message = "Removing worker 2 keeps worker 3's name."
+  }
+
+  assert {
+    condition     = endswith(one(hcloud_server.workers["test-worker-3"].network).ip, ".203")
+    error_message = "Removing worker 2 keeps worker 3's private IP."
+  }
+
+  assert {
+    condition     = toset(keys(hcloud_primary_ip.worker_ipv4)) == toset(["1", "3"])
+    error_message = "Removing worker 2 removes only its primary IP."
+  }
+}
+
+run "sparse_ids_across_two_groups" {
+  command = apply
+
+  variables {
+    worker_nodes = concat(
+      [for i in range(13, 17) : { id = i, type = "cx43" }],
+      [for i in range(17, 21) : { id = i, type = "cx43", placement_group = "2" }],
+    )
+  }
+
+  override_resource {
+    target = hcloud_placement_group.worker_extra
+    values = { id = "3" }
+  }
+
+  assert {
+    condition     = toset(keys(hcloud_server.workers)) == toset([for i in range(13, 21) : "test-worker-${i}"])
+    error_message = "Workers are named by id, gaps and all."
+  }
+
+  assert {
+    condition     = endswith(one(hcloud_server.workers["test-worker-13"].network).ip, ".213") && endswith(one(hcloud_server.workers["test-worker-20"].network).ip, ".220")
+    error_message = "A sparse id gets private IP .200 + id."
+  }
+
+  assert {
+    condition     = alltrue([for i in range(13, 17) : hcloud_server.workers["test-worker-${i}"].placement_group_id == 2]) && alltrue([for i in range(17, 21) : hcloud_server.workers["test-worker-${i}"].placement_group_id == 3])
+    error_message = "Sparse ids keep their placement groups."
+  }
+
+  assert {
+    condition     = hcloud_server.workers["test-worker-13"].server_type == "cx43"
+    error_message = "A worker keeps its type."
+  }
+}
+
+run "duplicate_worker_ids_are_refused" {
+  command = plan
+
+  variables {
+    worker_nodes = [{ id = 2, type = "cx33" }, { id = 2, type = "cx33" }]
+  }
+
+  expect_failures = [var.worker_nodes]
+}
+
+run "worker_id_zero_is_refused" {
+  command = plan
+
+  variables {
+    worker_nodes = [{ id = 0, type = "cx33" }]
+  }
+
+  expect_failures = [var.worker_nodes]
+}
+
+run "worker_id_over_99_is_refused" {
+  command = plan
+
+  variables {
+    worker_nodes = [{ id = 100, type = "cx33" }]
+  }
+
+  expect_failures = [var.worker_nodes]
+}

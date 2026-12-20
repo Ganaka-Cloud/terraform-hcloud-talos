@@ -473,7 +473,7 @@ variable "worker_nodes" {
 
     Each entry represents one worker node.
 
-    - id: Stable node id starting at 1 (used for naming and IP allocation).
+    - id: Stable node id from 1 to 99 (used for naming and IP allocation: worker <id> is named worker-<id> and gets private IP .200 + id). Ids may have gaps, so removing a worker leaves every other worker's name and addresses alone.
     - type: Server type (cpx11, cpx12, cpx21, cpx22, cpx31, cpx32, cpx41, cpx42, cpx51, cpx52, cpx62, cax11, cax21, cax31, cax41, ccx13, ccx23, ccx33, ccx43, ccx53, ccx63, cx22, cx23, cx32, cx33, cx42, cx43, cx52, cx53)
     - location: Optional physical location for the node and its primary IPs. Omitted or null uses the global location_name. Must use the same Hetzner network zone.
     - placement_group: Optional key of the spread placement group for the node. Omitted or null uses the default worker group, named "<cluster>-worker". Each other key gets its own group, named "<cluster>-worker-<key>". Hetzner allows 10 servers in a spread group, so more than 10 workers need more than one key. Keys are lowercase letters, digits and hyphens.
@@ -518,16 +518,10 @@ variable "worker_nodes" {
   }
   validation {
     condition = (
-      length(setsubtract(
-        toset([for node in var.worker_nodes : node.id]),
-        toset(range(1, length(var.worker_nodes) + 1))
-      )) == 0 &&
-      length(setsubtract(
-        toset(range(1, length(var.worker_nodes) + 1)),
-        toset([for node in var.worker_nodes : node.id])
-      )) == 0
+      length(distinct([for node in var.worker_nodes : node.id])) == length(var.worker_nodes) &&
+      alltrue([for node in var.worker_nodes : node.id >= 1 && node.id <= 99 && floor(node.id) == node.id])
     )
-    error_message = "worker_nodes id must be unique and contiguous starting at 1 (1..N)."
+    error_message = "worker_nodes id must be unique whole numbers from 1 to 99; gaps are allowed."
   }
   validation {
     condition = alltrue(flatten([
