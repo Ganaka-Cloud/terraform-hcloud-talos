@@ -410,6 +410,29 @@ worker_nodes        = [{ id = 1, type = "cx23", location = "hel1" }]
 > This is not a rolling migration. Back up etcd and preserve control-plane quorum.
 > If public IPs change, refresh affected client configs and DNS records.
 
+### Worker Placement Groups
+
+Every worker joins one spread placement group, `<cluster>-worker`, and Hetzner
+allows 10 servers in a spread group. For more than 10 workers, set the optional
+`placement_group` key on some of them: each distinct key gets its own spread
+group, `<cluster>-worker-<key>`, and workers without a key stay in the default
+group. A plan refuses more than 10 workers under one key, or without a key.
+
+```hcl
+worker_nodes = concat(
+  [for i in range(1, 7) : { id = i, type = "cx33" }],
+  [for i in range(7, 13) : { id = i, type = "cx33", placement_group = "2" }],
+)
+```
+
+Adding keys to new workers never moves existing ones, so a cluster that outgrows
+the default group keeps its first 10 workers where they are.
+
+> [!WARNING]
+> Changing an existing worker's `placement_group` moves the server between groups.
+> The hcloud provider refuses that for a running server: drain it, power it off,
+> apply, then power it on.
+
 ### Endpoint Configuration Examples
 
 These snippets show only the endpoint- and access-related settings. Combine them with the required module inputs from the examples above.
