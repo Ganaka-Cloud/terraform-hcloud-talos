@@ -94,10 +94,12 @@ resource "hcloud_primary_ip" "control_plane_ipv6" {
   }
 }
 
+# Worker primary IPs are keyed by worker id (moved from count indexes in
+# moved_worker_ips.tf), so a worker keeps its addresses when another goes.
 resource "hcloud_primary_ip" "worker_ipv4" {
-  count       = var.disable_public_ipv4 ? 0 : local.worker_count
-  name        = "${local.cluster_prefix}worker-${count.index + 1}-ipv4"
-  location    = local.worker_nodes_by_id[count.index + 1].location
+  for_each    = var.disable_public_ipv4 ? toset([]) : toset([for id in local.worker_ids : tostring(id)])
+  name        = "${local.cluster_prefix}worker-${each.key}-ipv4"
+  location    = local.worker_nodes_by_id[tonumber(each.key)].location
   type        = "ipv4"
   auto_delete = false
   labels = {
@@ -107,9 +109,9 @@ resource "hcloud_primary_ip" "worker_ipv4" {
 }
 
 resource "hcloud_primary_ip" "worker_ipv6" {
-  count       = var.enable_ipv6 ? local.worker_count : 0
-  name        = "${local.cluster_prefix}worker-${count.index + 1}-ipv6"
-  location    = local.worker_nodes_by_id[count.index + 1].location
+  for_each    = var.enable_ipv6 ? toset([for id in local.worker_ids : tostring(id)]) : toset([])
+  name        = "${local.cluster_prefix}worker-${each.key}-ipv6"
+  location    = local.worker_nodes_by_id[tonumber(each.key)].location
   type        = "ipv6"
   auto_delete = false
   labels = {
@@ -128,15 +130,16 @@ locals {
   control_plane_public_ipv6_subnet_list = [
     for ipv6 in hcloud_primary_ip.control_plane_ipv6 : ipv6.ip_network
   ]
-  worker_public_ipv4_list = [
-    for ipv4 in hcloud_primary_ip.worker_ipv4 : ipv4.ip_address
-  ]
-  worker_public_ipv6_list = [
-    for ipv6 in hcloud_primary_ip.worker_ipv6 : ipv6.ip_address
-  ]
-  worker_public_ipv6_subnet_list = [
-    for ipv6 in hcloud_primary_ip.worker_ipv6 : ipv6.ip_network
-  ]
+  # Keyed by worker id.
+  worker_public_ipv4 = {
+    for id, ipv4 in hcloud_primary_ip.worker_ipv4 : id => ipv4.ip_address
+  }
+  worker_public_ipv6 = {
+    for id, ipv6 in hcloud_primary_ip.worker_ipv6 : id => ipv6.ip_address
+  }
+  worker_public_ipv6_subnet = {
+    for id, ipv6 in hcloud_primary_ip.worker_ipv6 : id => ipv6.ip_network
+  }
 
   # https://docs.hetzner.com/cloud/networks/faq/#are-any-ip-addresses-reserved
   # We may not use th following IP addresses:
@@ -147,7 +150,8 @@ locals {
   control_plane_private_ipv4_list = [
     for index in range(local.control_plane_count) : cidrhost(local.node_ipv4_cidr_resolved, index + 101)
   ]
-  worker_private_ipv4_list = [
-    for index in range(local.worker_count) : cidrhost(local.node_ipv4_cidr_resolved, index + 201)
-  ]
+  # Worker <id> is .200 + id, the address it had as the id-th of 1..N.
+  worker_private_ipv4 = {
+    for id in local.worker_ids : tostring(id) => cidrhost(local.node_ipv4_cidr_resolved, id + 200)
+  }
 }
